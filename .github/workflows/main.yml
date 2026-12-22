@@ -26,13 +26,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y unzip
-
           mkdir -p extracted
-
           unzip -q DreamGram_GitHub_Build_Ready.zip -d extracted
-
-          echo "Extracted project files:"
-          find extracted -maxdepth 4 -type f | head -100
 
       - name: Find Gradle project
         id: project
@@ -43,14 +38,52 @@ jobs:
           \) | head -n 1)
 
           if [ -z "$FILE" ]; then
-            echo "ERROR: settings.gradle not found in ZIP!"
+            echo "ERROR: Gradle project not found!"
             exit 1
           fi
 
           DIR=$(dirname "$FILE")
           echo "dir=$DIR" >> "$GITHUB_OUTPUT"
 
-          echo "Project found: $DIR"
+      - name: Fix Java and Kotlin JVM targets
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          FILE="app/build.gradle.kts"
+
+          if [ -f "$FILE" ]; then
+            cat >> "$FILE" <<'EOF'
+
+          android {
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          EOF
+          else
+            FILE="app/build.gradle"
+
+            if [ ! -f "$FILE" ]; then
+              echo "ERROR: app/build.gradle not found!"
+              exit 1
+            fi
+
+            cat >> "$FILE" <<'EOF'
+
+          android {
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = '17'
+              }
+          }
+          EOF
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -59,7 +92,7 @@ jobs:
         working-directory: ${{ steps.project.outputs.dir }}
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload APK
+      - name: Upload DreamGram APK
         uses: actions/upload-artifact@v4
         with:
           name: DreamGram-APK
