@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Download repository
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Java 17
@@ -22,36 +22,47 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Find Android project
+      - name: Extract DreamGram project
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip
+
+          mkdir -p extracted
+
+          unzip -q DreamGram_GitHub_Build_Ready.zip -d extracted
+
+          echo "Extracted project files:"
+          find extracted -maxdepth 4 -type f | head -100
+
+      - name: Find Gradle project
         id: project
         run: |
-          if [ -f "settings.gradle" ] || [ -f "settings.gradle.kts" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-          else
-            FILE=$(find . -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-            if [ -z "$FILE" ]; then
-              echo "ERROR: Android Gradle project not found!"
-              echo "Repository files:"
-              find . -maxdepth 3 -type f | head -100
-              exit 1
-            fi
-            echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+          FILE=$(find extracted -type f \( \
+            -name settings.gradle \
+            -o -name settings.gradle.kts \
+          \) | head -n 1)
+
+          if [ -z "$FILE" ]; then
+            echo "ERROR: settings.gradle not found in ZIP!"
+            exit 1
           fi
+
+          DIR=$(dirname "$FILE")
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+          echo "Project found: $DIR"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Debug APK
+      - name: Build DreamGram
         working-directory: ${{ steps.project.outputs.dir }}
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload DreamGram APK
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DreamGram-APK
-          path: |
-            **/build/outputs/apk/debug/*.apk
+          path: extracted/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-          
-          
           
